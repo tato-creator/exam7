@@ -58,12 +58,29 @@ import arviz as az              # type: ignore
 # - vast: vegetation disturbance at the study location where fox diet samples were collected
 # - distcoast: distance to coast at the study location where fox diet samples were collected 
 #
+birds = pd.read_csv("bird_foo_data.csv", index_col="ID")
+birds.head()
 
 pass
 
 # ### Exercise 2 (max 4 points)
 #
 # Compute the number of samples collected in the scat and in the stomach. When the `type` column is "both (not stated)" or "scat & stomach" use the value of `p_scat` to distribuite the samples between the two types (float values are ok). To get the full marks do not use explicit loops.
+# inizializza colonne
+birds["samples_scat"] = 0.0
+birds["samples_stomach"] = 0.0
+
+# casi semplici
+birds.loc[birds["type"] == "scat", "samples_scat"] = birds["samples"]
+birds.loc[birds["type"] == "stomach", "samples_stomach"] = birds["samples"]
+
+# casi misti
+mask = birds["type"].isin(["both (not stated)", "scat & stomach"])
+
+birds.loc[mask, "samples_scat"] = birds.loc[mask, "samples"] * birds.loc[mask, "p_scat"]
+birds.loc[mask, "samples_stomach"] = birds.loc[mask, "samples"] * (1 - birds.loc[mask, "p_scat"])
+
+birds[["samples_scat", "samples_stomach"]].sum()
 
 pass
 
@@ -73,12 +90,22 @@ pass
 # For example if the series contains the values 1,2,3,4,5 the result should be a series with 6,9,12.
 #
 # To get the full marks, you should declare correctly the type hints (the signature of the function) and add a doctest string.
+def triplet_sums(s: pd.Series) -> pd.Series:
+    """
+    Return a Series with sums of consecutive triplets.
+
+    >>> triplet_sums(pd.Series([1, 2, 3, 4, 5])).tolist()
+    [6, 9, 12]
+    """
+    return s.rolling(window=3).sum().dropna().astype(int)
 
 pass
 
 # ### Exercise 4 (max 2 points)
 #
 # Apply the function define in Exercise 3 to column `samples`. To get the full marks do not use explicit loops.
+birds["samples"] = triplet_sums(birds["samples"])
+birds["samples"]
 
 pass
 
@@ -86,12 +113,46 @@ pass
 #
 # Make a copy of the DataFrame `birds` in which every row with `type` "both (not stated)" or "scat & stomach" is duplicated: one row should have
 # type "scat" and the other "stomach", the `samples` and `total_in` (if is not n/a) are distributed according to `p_scat`. Use only integer numbers for the samples and be sure the sum of samples is preserved for each pair of duplicated rows.
+birds2 = birds.copy()
+
+mask = birds2["type"].isin(["both (not stated)", "scat & stomach"])
+mixed = birds2[mask]
+
+# calcolo split intero
+scat_samples = (mixed["samples"] * mixed["p_scat"]).round().astype(int)
+stomach_samples = mixed["samples"] - scat_samples
+
+scat_total = (mixed["total_in"] * mixed["p_scat"]).round().astype(int)
+stomach_total = mixed["total_in"] - scat_total
+
+# crea due dataframe
+scat_rows = mixed.copy()
+stomach_rows = mixed.copy()
+
+scat_rows["type"] = "scat"
+stomach_rows["type"] = "stomach"
+
+scat_rows["samples"] = scat_samples
+stomach_rows["samples"] = stomach_samples
+
+scat_rows["total_in"] = scat_total
+stomach_rows["total_in"] = stomach_total
+
+# rimuove misti e concatena
+birds2 = pd.concat([birds2[~mask], scat_rows, stomach_rows])
 
 pass
 
 # ### Exercise 6 (max 4 points)
 #
 # Add to the DataFrame birds a column with the standardized value of `total_in`. Remember that the standardized value measures how many standard deviations a specific value is far from the mean. If you have a ndarray of values `xx`: `(xx - xx.mean())/xx.std()`. Then plot a density histogram of this new column. 
+birds["total_in_std"] = (birds["total_in"] - birds["total_in"].mean()) / birds["total_in"].std()
+
+plt.hist(birds["total_in_std"].dropna(), density=True)
+plt.xlabel("Standardized total_in")
+plt.ylabel("Density")
+plt.title("Density histogram of standardized total_in")
+plt.show()
 
 pass
 
@@ -100,6 +161,21 @@ pass
 #
 #
 # Plot a matrix of scatter plots (for each pair a,b you can plot just a,b and leave b,a empty) of all the combinations of `map`, `mat`, `cover`, `ragged`. They should appear all in the same figure. Put also a proper title to each plot.
+vars = ["map", "mat", "cover", "rugged"]
+n = len(vars)
+
+fig, axes = plt.subplots(n, n, figsize=(10,10))
+
+for i in range(n):
+    for j in range(n):
+        if j > i:
+            axes[i,j].scatter(birds[vars[i]], birds[vars[j]])
+            axes[i,j].set_title(f"{vars[i]} vs {vars[j]}")
+        else:
+            axes[i,j].axis("off")
+
+plt.tight_layout()
+plt.show()
 
 pass
 
@@ -113,6 +189,21 @@ pass
 # - the the mean of the observed value of `map` is given by $\alpha + \beta\cdot C$ where C is the observed value of `cover`, its std deviation is $\sigma$
 #
 # Use PyMC to sample the posterior distributions after having seen the actual values for `map`.  Plot the posterior.
+C = birds["cover"].to_numpy()
+Y = birds["map"].to_numpy()
+
+with pm.Model() as model:
+    alpha = pm.Normal("alpha", mu=0, sigma=3)
+    beta = pm.Normal("beta", mu=0, sigma=5)
+    sigma = pm.Exponential("sigma", 1)
+
+    mu = alpha + beta * C
+    obs = pm.Normal("obs", mu=mu, sigma=sigma, observed=Y)
+
+    trace = pm.sample(1000, tune=1000, cores=2)
+  
+az.plot_posterior(trace)
+plt.show()
 
 pass
 
