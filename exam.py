@@ -67,18 +67,14 @@ pass
 #
 # Compute the number of samples collected in the scat and in the stomach. When the `type` column is "both (not stated)" or "scat & stomach" use the value of `p_scat` to distribuite the samples between the two types (float values are ok). To get the full marks do not use explicit loops.
 # inizializza colonne
-birds["samples_scat"] = 0.0
-birds["samples_stomach"] = 0.0
+# maschere
+is_scat = birds["type"].isin(["scat", "both (not stated)", "scat & stomach"])
+is_stomach = birds["type"].isin(["stomach", "both (not stated)", "scat & stomach"])
 
-# casi semplici
-birds.loc[birds["type"] == "scat", "samples_scat"] = birds["samples"]
-birds.loc[birds["type"] == "stomach", "samples_stomach"] = birds["samples"]
+# calcolo vettoriale
+birds["samples_scat"] = (birds["samples"] * is_scat * birds["p_scat"].where(is_scat & ~birds["type"].eq("scat"), 1))
 
-# casi misti
-mask = birds["type"].isin(["both (not stated)", "scat & stomach"])
-
-birds.loc[mask, "samples_scat"] = birds.loc[mask, "samples"] * birds.loc[mask, "p_scat"]
-birds.loc[mask, "samples_stomach"] = birds.loc[mask, "samples"] * (1 - birds.loc[mask, "p_scat"])
+birds["samples_stomach"] = (birds["samples"] * is_stomach * (1 - birds["p_scat"]).where(is_stomach & ~birds["type"].eq("stomach"), 1))
 
 birds[["samples_scat", "samples_stomach"]].sum()
 
